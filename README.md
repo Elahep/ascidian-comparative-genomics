@@ -221,4 +221,51 @@ cat("Families retained for CAFE5:", sum(!large), "\n")
 cat("Large families set aside:", sum(large), "\n")
 ```
 
-The two inputs used together for model fitting were `Combined9_tree_Ma.txt` (the dated species tree) and `Combined9_cafe_filtered.tsv` (the filtered orthogroup counts).
+The two inputs used together for model fitting were `Combined9_tree_Ma.txt` (the dated species tree) and `Combined9_cafe_filtered.tsv` (the filtered orthogroup counts). (#all these outputs are saved in "IQtree_FINAL for CAFE\chronos results").
+
+### 4.2. Compare CAFE5 models and select a run for ancestral reconstruction
+We fitted CAFE5 models to the nine-species dated tree and filtered orthogroup counts from Step 4.1. All models used a single turnover-rate parameter (λ) shared across branches. We first fitted the base model, which assumes the same turnover rate for all gene families. We then fitted discrete gamma models with two to six rate categories (`k = 2–6`) to allow turnover rates to vary among families. We fitted each model three times without an observation-error model and compared the negative log-likelihoods (−lnL), with lower values indicating a better fit.
+
+Run the following from the directory containing `Combined9_tree_Ma.txt` and `Combined9_cafe_filtered.tsv`, with `cafe5` on the `PATH`. The commands reproduce the comparison in a new `k_comparison` directory.
+
+
+```bash
+counts=Combined9_cafe_filtered.tsv
+tree=Combined9_tree_Ma.txt
+results=k_comparison
+mkdir -p "$results"
+
+# Base model
+for run in 1 2 3; do
+    folder="$results/base_run${run}"
+    cafe5 -i "$counts" -t "$tree" -c 16 -I 1000 \
+        -o "$folder" > "${folder}.log" 2>&1
+done
+
+# Gamma models with two to six rate categories
+for k in 2 3 4 5 6; do
+    for run in 1 2 3; do
+        folder="$results/k${k}_run${run}"
+        cafe5 -i "$counts" -t "$tree" -c 16 -I 1000 \
+            -k "$k" -o "$folder" > "${folder}.log" 2>&1
+    done
+done
+```
+
+| Model | Lowest −lnL across three replicates (rounded) |
+|---|---:|
+| Base | 181,032 |
+| Gamma, k = 2 | 161,158 |
+| Gamma, k = 3 | 160,844 |
+| Gamma, k = 4 | 160,621 |
+| Gamma, k = 5 | 160,698 |
+| Gamma, k = 6 | 160,817 |
+
+We selected the four-category gamma model because it yielded the lowest −lnL among the models compared. Within this model, runs 1 and 3 gave nearly identical estimates of the turnover rate (λ) and gamma shape parameter (α):
+
+| Replicate | −lnL | λ | α |
+|---|---:|---:|---:|
+| `k4_run1` | 160,620.918 | 0.00332019 | 0.704805 |
+| `k4_run3` | 160,621.744 | 0.00331953 | 0.704845 |
+
+**We selected `k4_run3` for downstream analyses of gene-family expansion and contraction.** Run 1 had a marginally lower −lnL (a difference of 0.826), but its failure warnings listed more than 50 distinct orthogroups, whereas the warnings for run 3 listed only one (`OG0000019`). Because the downstream analyses depend on ancestral copy-number estimates for individual families, we prioritised the replicate with fewer affected orthogroups. 
