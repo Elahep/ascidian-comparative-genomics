@@ -270,3 +270,5 @@ We selected the four-category gamma model because it yielded the lowest −lnL a
 | `k4_run3` | 160,621.744 | 0.00331953 | 0.704845 |
 
 **We selected `k4_run3` for downstream analyses of gene-family expansion and contraction.** Run 1 had a marginally lower −lnL (a difference of 0.826), but its failure warnings listed more than 50 distinct orthogroups, whereas the warnings for run 3 listed only one (`OG0000019`). Because the downstream analyses depend on ancestral copy-number estimates for individual families, we prioritised the replicate with fewer affected orthogroups. 
+
+## Step 5: Link CAFE gene-family changes to functional annotations
