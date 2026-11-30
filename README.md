@@ -5,6 +5,7 @@
 - [Step 2: Identify orthogroups and infer the species phylogeny](#step-2-identify-orthogroups-and-infer-the-species-phylogeny)
 - [Step 3: Prepare the dated species tree for CAFE in R](#step-3-prepare-the-dated-species-tree-for-CAFE-in-R)
 - [Step 4: Gene-family expansion and contraction analysis in CAFE5](#step-4-gene-family-expansion-and-contraction-analysis-in-CAFE5)
+- [Step 5: Link CAFE gene-family changes to functional annotations](#step-5-link-CAFE-gene-family-changes-to-functional-annotations)
 
   
 ## Step 1: Prepare protein sequences
