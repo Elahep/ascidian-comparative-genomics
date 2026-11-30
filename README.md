@@ -3,6 +3,7 @@
 ## Table of contents
 - [Step 1: Prepare protein sequences](#step-1-prepare-protein-sequences)
 - [Step 2: Identify orthogroups and infer the species phylogeny](#step-2-identify-orthogroups-and-infer-the-species-phylogeny)
+- [Step 3: Prepare the dated species tree for CAFE in R](#step-3-prepare-the-dated-species-tree-for-CAFE-in-R)
 
   
 ## Step 1: Prepare protein sequences
@@ -68,4 +69,88 @@ iqtree2 \
     -seed 12345 \
     --prefix IQTREE_species_check/species
 ```
-The maximum-likelihood tree was written to `IQTREE_species_check/species.treefile`. Its branch lengths represent expected substitutions per site
+The maximum-likelihood tree was written to `IQTREE_species_check/species.treefile`. Its branch lengths represent expected substitutions per site.
+
+## Step 3: Prepare the dated species tree for CAFE in R
+CAFE requires a rooted species tree with branch lengths in units of time. We used the 14-species maximum-likelihood tree from Step 2.2, rooted it using the two *Ciona* species, and estimated divergence times in R with the `ape` package. We retained all 14 species during dating so that the calibration nodes could be identified, then pruned the dated tree to the nine species included in the gene-family analysis.
+
+### 3.1 Root and date the 14-species tree
+In R run:
+```
+library(ape)
+
+dir.create("cafe_iqtree", showWarnings = FALSE)
+
+tree <- read.tree("species.treefile")
+tree$node.label <- NULL
+
+ciona <- c("Crobusta_longest_filtered", "Csavignyi_longest_filtered")
+tree <- root(tree, outgroup = ciona, resolve.root = TRUE)
+
+# Divide the rooting edge equally between the two root branches.
+root_edges <- which(tree$edge[, 1] == Ntip(tree) + 1)
+tree$edge.length[root_edges] <- sum(tree$edge.length[root_edges]) / 2
+
+write.tree(tree, "cafe_iqtree/IQtree_rooted_substitutions.txt")
+```
+We used two secondary calibrations based on the dated tunicate phylogeny of Delsuc et al. (2018). Each calibration was assigned to the most recent common ancestor (MRCA) of a pair of taxa. Both ages were fixed by setting the minimum and maximum to the same value.
+
+| Calibration node | Fixed age |
+|---|---:|
+| MRCA of *Ciona robusta* and *Ciona savignyi* | 122 Ma |
+| MRCA of *Clavelina lepadiformis* and *Diplosoma virens* | 212 Ma |
+
+We fitted a correlated-rates model using `ape::chronos()` with the smoothing parameter `lambda = 1`. Ages were normalised so that 212 Ma equalled one time unit during fitting, then converted back to millions of years.
+
+```r
+ciona_node <- getMRCA(tree, ciona)
+aplo_node <- getMRCA(tree, c(
+  "Clepadioformis_longest_filtered",
+  "Dvirens_longest_filtered"
+))
+
+time_scale <- 212
+
+calibrations <- data.frame(
+  node = c(ciona_node, aplo_node),
+  age.min = c(122, 212) / time_scale,
+  age.max = c(122, 212) / time_scale,
+  soft.bounds = FALSE
+)
+
+set.seed(123)
+fit <- chronos(
+  tree,
+  lambda = 1,
+  model = "correlated",
+  calibration = calibrations,
+  control = chronos.control(
+    iter.max = 10000,
+    eval.max = 10000,
+    dual.iter.max = 100,
+    epsilon = 1e-8
+  )
+)
+
+saveRDS(fit, "cafe_iqtree/chronos_fit_normalised.rds")
+
+dated <- fit
+dated$edge.length <- fit$edge.length * time_scale
+dated$root.edge <- NULL
+dated$node.label <- NULL
+
+write.tree(dated, "cafe_iqtree/IQtree_dated_full_Ma.txt")
+
+ages <- branching.times(dated)
+write.csv(
+  data.frame(node = names(ages), age_Ma = as.numeric(ages)),
+  "cafe_iqtree/IQtree_node_ages_Ma.csv",
+  row.names = FALSE
+)
+
+# Check ultrametricity, positive branch lengths and the two calibration ages.
+cat("Ultrametric:", is.ultrametric(dated), "\n")
+cat("Positive branches:", all(dated$edge.length > 0), "\n")
+print(ages[as.character(c(ciona_node, aplo_node))])
+```
+
