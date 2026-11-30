@@ -4,6 +4,7 @@
 - [Step 1: Prepare protein sequences](#step-1-prepare-protein-sequences)
 - [Step 2: Identify orthogroups and infer the species phylogeny](#step-2-identify-orthogroups-and-infer-the-species-phylogeny)
 - [Step 3: Prepare the dated species tree for CAFE in R](#step-3-prepare-the-dated-species-tree-for-CAFE-in-R)
+- [Step 4: Gene-family expansion and contraction analysis in CAFE5](#step-4-gene-family-expansion-and-contraction-analysis-in-CAFE5)
 
   
 ## Step 1: Prepare protein sequences
@@ -173,3 +174,51 @@ write.tree(focal, "cafe_iqtree/Combined9_tree_Ma.txt")
 ```
 After pruning the five reference species, _Aplidium_ and _Didemnum_ were recovered as sister clades, with _Hypsistozoa_ sister to the combined clade. We retained this rooted, dated nine-species tree as the input for CAFE.
 
+## Step 4: Gene-family expansion and contraction analysis in CAFE5
+### 4.1. Prepare the orthogroup copy-count table
+
+We used `Orthogroups/Orthogroups.GeneCount.tsv` from the expanded OrthoFinder run and retained the columns for the nine focal species. Each row represents an orthogroup, and each species column gives the number of proteins assigned to that orthogroup.
+
+We filtered the table according to the root split of the dated nine-species tree from Step 3: *Hypsistozoa* on one side and *Aplidium* + *Didemnum* on the other. We retained an orthogroup if it had at least one copy on each side of the root. This allowed individual species to have zero copies, meaning that a family did not need to be present in every species or in all three genera.
+
+Among the retained orthogroups, we set aside families with 100 or more copies in any one focal species. The remaining families formed the input for the main CAFE5 analysis.
+```r
+# Continue from Step 3 with the original OrthoFinder count file
+# in the working directory.
+counts <- read.delim("Orthogroups.GeneCount.tsv", check.names = FALSE)
+
+species <- c(
+  "Djucundum", "Dmarinae", "Dvexillum",
+  "Acoronum", "Aphortax", "Aturbinatum", "Asiderum",
+  "Hfas", "Hsp"
+)
+counts <- counts[, c("Orthogroup", species)]
+
+# Retain families represented on both sides of the root.
+side1 <- c("Hfas", "Hsp")
+side2 <- setdiff(species, side1)
+
+present_at_root <-
+  rowSums(counts[, side1]) > 0 &
+  rowSums(counts[, side2]) > 0
+
+counts <- counts[present_at_root, ]
+
+# Set aside families with >= 100 copies in any focal species.
+large <- apply(counts[, species], 1, max) >= 100
+
+# Format the first two columns for CAFE5: Desc and Family ID.
+write_cafe <- function(x, filename) {
+  names(x)[1] <- "Family ID"
+  x <- data.frame(Desc = rep("(null)", nrow(x)), x, check.names = FALSE)
+  write.table(x, filename, sep = "\t", quote = FALSE, row.names = FALSE)
+}
+
+write_cafe(counts[!large, ], "cafe_iqtree/Combined9_cafe_filtered.tsv")
+write_cafe(counts[large, ],  "cafe_iqtree/Combined9_cafe_large.tsv")
+
+cat("Families retained for CAFE5:", sum(!large), "\n")
+cat("Large families set aside:", sum(large), "\n")
+```
+
+The two inputs used together for model fitting were `Combined9_tree_Ma.txt` (the dated species tree) and `Combined9_cafe_filtered.tsv` (the filtered orthogroup counts).
