@@ -222,12 +222,12 @@ cat("Families retained for CAFE5:", sum(!large), "\n")
 cat("Large families set aside:", sum(large), "\n")
 ```
 
-The two inputs used together for model fitting were `Combined9_tree_Ma.txt` (the dated species tree) and `Combined9_cafe_filtered.tsv` (the filtered orthogroup counts). (#all these outputs are saved in "IQtree_FINAL for CAFE\chronos results").
+The two inputs used together for model fitting were _Combined9_tree_Ma.txt_ (the dated species tree) and _Combined9_cafe_filtered.tsv_ (the filtered orthogroup counts). (#all these outputs are saved in "IQtree_FINAL for CAFE\chronos results").
 
 ### 4.2. Compare CAFE5 models and select a run for ancestral reconstruction
-We fitted CAFE5 models to the nine-species dated tree and filtered orthogroup counts from Step 4.1. All models used a single turnover-rate parameter (λ) shared across branches. We first fitted the base model, which assumes the same turnover rate for all gene families. We then fitted discrete gamma models with two to six rate categories (`k = 2–6`) to allow turnover rates to vary among families. We fitted each model three times without an observation-error model and compared the negative log-likelihoods (−lnL), with lower values indicating a better fit.
+We fitted CAFE5 models to the nine-species dated tree and filtered orthogroup counts from step 4.1. All models used a single turnover-rate parameter (λ) shared across branches. We first fitted the base model, which assumes the same turnover rate for all gene families. We then fitted discrete gamma models with two to six rate categories (`k = 2–6`) to allow turnover rates to vary among families. We fitted each model three times without an observation-error model and compared the negative log-likelihoods (−lnL), with lower values indicating a better fit.
 
-Run the following from the directory containing `Combined9_tree_Ma.txt` and `Combined9_cafe_filtered.tsv`, with `cafe5` on the `PATH`. The commands reproduce the comparison in a new `k_comparison` directory.
+Run the following from the directory containing _Combined9_tree_Ma.txt_ and _Combined9_cafe_filtered.tsv_, with `cafe5` on the `PATH`. The commands reproduce the comparison in a new k_comparison directory.
 
 
 ```bash
@@ -272,3 +272,114 @@ We selected the four-category gamma model because it yielded the lowest −lnL a
 **We selected `k4_run3` for downstream analyses of gene-family expansion and contraction.** Run 1 had a marginally lower −lnL (a difference of 0.826), but its failure warnings listed more than 50 distinct orthogroups, whereas the warnings for run 3 listed only one (`OG0000019`). Because the downstream analyses depend on ancestral copy-number estimates for individual families, we prioritised the replicate with fewer affected orthogroups. 
 
 ## Step 5: Link CAFE gene-family changes to functional annotations
+In this step, we need to link the expanded/contracted gene families from our selected CAFE5 run (`k4_run3`) to the existing eggNOG-mapper and InterProScan results (this R code is saved as annotate_cafe_families.R).
+
+### 5.1. Adjust the CAFE family p-values for multiple testing
+
+Start with _Gamma_family_results.txt_ from `k4_run3`. This file contains one p-value per tested orthogroup.
+
+```r
+families <- read.delim("Gamma_family_results.txt", check.names = FALSE)
+names(families)[1] <- "FamilyID"
+
+# Apply Benjamini–Hochberg correction across ALL tested orthogroups.
+families$BH_FDR <- p.adjust(families$pvalue, method = "BH")
+
+# Flag families below the adjusted threshold.
+families$BH_selected <- families$BH_FDR < 0.05
+```
+
+The adjustment is made **once across all tested families**, before separating expansions from contractions or summarising individual species. The script keeps the full table and writes the selected families as a subset later. `BH_selected` is a family-wide flag and should not be considered as a significance test for an individual branch.
+
+### 5.2. Retrieve copy counts and changes for each species
+
+From the same CAFE run we explored two files: _Gamma_count.tab_ gives the copy counts and _Gamma_change.tab_ gives the reconstructed change from the parent node to each species.
+
+```r
+species <- c("Acoronum", "Aphortax", "Aturbinatum", "Asiderum",
+             "Djucundum", "Dmarinae", "Dvexillum", "Hfas", "Hsp")
+
+counts  <- read.delim("Gamma_count.tab",  check.names = FALSE)
+changes <- read.delim("Gamma_change.tab", check.names = FALSE)
+
+# Strip CAFE node suffixes from column names and keep the nine focal species.
+names(counts)  <- sub("<[0-9]+>$", "", names(counts))
+names(changes) <- sub("<[0-9]+>$", "", names(changes))
+counts  <- counts[,  c("FamilyID", species)]
+changes <- changes[, c("FamilyID", species)]
+
+# Match by orthogroup ID rather than assuming the files have the same row order.
+counts  <- counts[match(families$FamilyID, counts$FamilyID), ]
+changes <- changes[match(families$FamilyID, changes$FamilyID), ]
+stopifnot(!anyNA(counts$FamilyID), !anyNA(changes$FamilyID))
+```
+
+For each species, the script labels a positive change as "expansion", a negative change as "contraction", and zero as "zero change". Families with zero copies in a species remain in the family-by-species table.
+
+### 5.3. Match orthogroups to proteins, then proteins to annotations
+
+Here we need the _Orthogroups.tsv_ from the expanded 14-species OrthoFinder run. This is the **membership** file: each species column contains the protein IDs assigned to that orthogroup.
+
+```r
+
+orthogroups <- read.delim(Orthogroups.tsv, check.names = FALSE)
+family_match <- match(families$FamilyID, orthogroups$Orthogroup)
+stopifnot(!anyNA(family_match))
+orthogroups <- orthogroups[family_match, ]
+```
+
+The script loops over the nine focal species. For each species (`sp`), it splits the comma-separated protein IDs and checks that the number of members in **each orthogroup** agrees with the CAFE count:
+
+```r
+# Inside the loop: for (sp in species)
+ids <- lapply(orthogroups[[sp]], function(x) {
+  if (is.na(x) || trimws(x) == "") return(character(0))
+  trimws(strsplit(x, ",", fixed = TRUE)[[1]])
+})
+
+if (any(lengths(ids) != counts[[sp]])) {
+  stop(paste("Orthogroup membership and CAFE counts disagree for", sp))
+}
+
+members <- data.frame(
+  FamilyID  = rep(families$FamilyID, lengths(ids)),
+  Species   = sp,
+  ProteinID = unlist(ids, use.names = FALSE),
+  stringsAsFactors = FALSE
+)
+stopifnot(!anyDuplicated(members$ProteinID))
+```
+
+The two annotation inputs for that species are:
+
+```r
+egg_file <- file.path(root, "eggnog", paste0(sp, "_eggnog"),
+                      paste0(sp, ".emapper.annotations"))
+
+ip_file <- file.path(root, "Interproscan",
+                     paste0(sp, "_repfil_pep_filtered_Interpro.fasta.tsv"))
+```
+
+The full script reads the eggNOG `#query` column as `ProteinID` and matches it to `members$ProteinID`. For InterProScan, one protein can have several signature hits, so the script first groups the hits by protein ID and retains the distinct signatures, InterPro descriptions and GO terms. It then matches that summary back to the same protein list:
+
+```r
+# egg: one eggNOG record per query protein
+egg_index <- match(members$ProteinID, egg$ProteinID)
+
+# ip_summary: InterProScan hits already grouped by protein
+ip_index <- match(members$ProteinID, ip_summary$ProteinID)
+```
+
+This preserves the annotation evidence for each protein. At the family-by-species level, the script lists eggNOG names and descriptions with the number of member proteins supporting each label.
+
+
+| File | Use |
+|---|---|
+| `family_results_BH.tsv` | Check the original p-value, BH-adjusted p-value and selection flag for every tested orthogroup. |
+| `family_species_all_tested.tsv` | Look up copy count and reconstructed change for any family and species. |
+| `family_species_BH.tsv` | Identify expansions and contractions among the BH-selected families. |
+| `protein_annotations_all_tested.tsv` | Retrieve member protein IDs and annotations for any tested family. |
+| `protein_annotations_BH.tsv` | Inspect eggNOG and InterProScan evidence for proteins in the BH-selected families. |
+| `annotation_match_summary.tsv` | Check how many proteins matched each annotation source in each species. |
+
+For a candidate such as HSP20, use `family_species_BH.tsv` to report the change in copy number and `protein_annotations_BH.tsv` to inspect the proteins behind the functional label. Count the change once per family and species: it is repeated on every member-protein row.
