@@ -336,21 +336,30 @@ stopifnot(!anyNA(counts$FamilyID), !anyNA(changes$FamilyID))
 For each species, the script labels a positive change as "expansion", a negative change as "contraction", and zero as "zero change". Families with zero copies in a species remain in the family-by-species table.
 
 ### 5.3. Match orthogroups to proteins, then proteins to annotations
+CAFE reports changes in gene family size using OrthoFinder IDs such as OG0001740. The eggNOG and InterProScan files use protein IDs instead. To connect them, we used _Orthogroups.tsv_ to identify the proteins belonging to each CAFE-tested family in each species, then matched those protein IDs to the corresponding species’ annotation files.
 
-Here we need the _Orthogroups.tsv_ from the expanded 14-species OrthoFinder run. This is the **membership** file: each species column contains the protein IDs assigned to that orthogroup.
+**1. Locate the three inputs.** _Orthogroups.tsv_ came from the expanded OrthoFinder run with FastTree. The eggNOG and InterProScan outputs were stored separately in the project directory. In the R script, we can define these paths explicitly:
 
 ```r
+orthogroup_file <- paste0(
+  "/nesi/nobackup/uow04282/orthofinder/orthofinder_input_expanded/",
+  "OrthoFinder/Results_expanded_fasttree_1/Orthogroups/Orthogroups.tsv"
+)
 
-orthogroups <- read.delim(Orthogroups.tsv, check.names = FALSE)
-family_match <- match(families$FamilyID, orthogroups$Orthogroup)
-stopifnot(!anyNA(family_match))
-orthogroups <- orthogroups[family_match, ]
+eggnog_dir    <- "/nesi/project/uow04282/eggnog"
+interpro_dir  <- "/nesi/project/uow04282/Interproscan"
 ```
-
-The script loops over the nine focal species. For each species (`sp`), it splits the comma-separated protein IDs and checks that the number of members in **each orthogroup** agrees with the CAFE count:
+Inside the existing for (sp in species) loop, use these two lines to locate each species’ files (they replace the original egg_file and ip_file definitions in annotate_cafe_families.R that I've saved):
 
 ```r
-# Inside the loop: for (sp in species)
+egg_file <- file.path(eggnog_dir, paste0(sp, "_eggnog"),
+                      paste0(sp, ".emapper.annotations"))
+
+ip_file <- file.path(interpro_dir,
+                     paste0(sp, "_repfil_pep_filtered_Interpro.fasta.tsv"))
+```
+**2. Recover the protein IDs for each orthogroup.** We matched the FamilyID column from CAFE to the Orthogroup column in _Orthogroups.tsv_. Each species has its own column in _Orthogroups.tsv_, with the member protein IDs separated by commas. Inside the species loop, we split those entries and checked that the number of proteins recovered for every family agreed with the corresponding tip count in _Gamma_count.tab_:
+```r
 ids <- lapply(orthogroups[[sp]], function(x) {
   if (is.na(x) || trimws(x) == "") return(character(0))
   trimws(strsplit(x, ",", fixed = TRUE)[[1]])
@@ -366,39 +375,13 @@ members <- data.frame(
   ProteinID = unlist(ids, use.names = FALSE),
   stringsAsFactors = FALSE
 )
-stopifnot(!anyDuplicated(members$ProteinID))
 ```
 
-The two annotation inputs for that species are:
-
-```r
-egg_file <- file.path(root, "eggnog", paste0(sp, "_eggnog"),
-                      paste0(sp, ".emapper.annotations"))
-
-ip_file <- file.path(root, "Interproscan",
-                     paste0(sp, "_repfil_pep_filtered_Interpro.fasta.tsv"))
-```
-
-The full script reads the eggNOG `#query` column as `ProteinID` and matches it to `members$ProteinID`. For InterProScan, one protein can have several signature hits, so the script first groups the hits by protein ID and retains the distinct signatures, InterPro descriptions and GO terms. It then matches that summary back to the same protein list:
-
-```r
-# egg: one eggNOG record per query protein
-egg_index <- match(members$ProteinID, egg$ProteinID)
-
-# ip_summary: InterProScan hits already grouped by protein
-ip_index <- match(members$ProteinID, ip_summary$ProteinID)
-```
-
-This preserves the annotation evidence for each protein. At the family-by-species level, the script lists eggNOG names and descriptions with the number of member proteins supporting each label.
-
-
-| File | Use |
+The outputs will be:
+| Question | Output file |
 |---|---|
-| `family_results_BH.tsv` | Check the original p-value, BH-adjusted p-value and selection flag for every tested orthogroup. |
-| `family_species_all_tested.tsv` | Look up copy count and reconstructed change for any family and species. |
-| `family_species_BH.tsv` | Identify expansions and contractions among the BH-selected families. |
-| `protein_annotations_all_tested.tsv` | Retrieve member protein IDs and annotations for any tested family. |
-| `protein_annotations_BH.tsv` | Inspect eggNOG and InterProScan evidence for proteins in the BH-selected families. |
-| `annotation_match_summary.tsv` | Check how many proteins matched each annotation source in each species. |
-
-For a candidate such as HSP20, use `family_species_BH.tsv` to report the change in copy number and `protein_annotations_BH.tsv` to inspect the proteins behind the functional label. Count the change once per family and species: it is repeated on every member-protein row.
+| What does each protein in an OG appear to do? | `protein_annotations_all_tested.tsv` — filter `FamilyID` to the OG of interest and compare eggNOG and InterProScan annotations across its proteins. |
+| How many copies does each species have, and did CAFE infer a gain or loss? | `family_species_all_tested.tsv` — one row per family per species, including zero-copy species. |
+| Which families passed the multiple-testing correction? | `family_results_BH.tsv` — contains **all tested families**; `BH_selected = TRUE` indicates a family-wide BH-adjusted *p* < 0.05. |
+| How many proteins matched each annotation source? | `annotation_match_summary.tsv` — reports the number and percentage matched per species among proteins in CAFE-tested families. |
+The script also writes `protein_annotations_BH.tsv` and `family_species_BH.tsv` for the BH-selected families only. I further explored `family_species_BH.tsv` to find biologically interesting OGs that are relevant to our range-limit question.
