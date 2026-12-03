@@ -233,7 +233,7 @@ Run the following from the directory containing _Combined9_tree_Ma.txt_ and _Com
 ```bash
 counts=Combined9_cafe_filtered.tsv
 tree=Combined9_tree_Ma.txt
-results=k_comparison
+results="k_comparison_${SLURM_JOB_ID}"
 mkdir -p "$results"
 
 # Base model
@@ -251,6 +251,42 @@ for k in 2 3 4 5 6; do
             -k "$k" -o "$folder" > "${folder}.log" 2>&1
     done
 done
+
+# Use the following to compile the final results:
+# To collect model estimates and count family warnings
+for file in "$results"/base_run*/Base_results.txt \
+            "$results"/k[2-6]_run*/Gamma_results.txt
+do
+    printf '\n===== %s =====\n' "$file"
+
+    awk '
+        /^Model / ||
+        /^Lambda/ ||
+        /^Alpha:/ ||
+        /values were attempted/ {print}
+
+        /^OG[0-9]+ had [0-9]+ failures/ {flagged++}
+
+        END {
+            print "Families listed in failure warnings:", flagged + 0
+        }
+    ' "$file"
+done > "$results/model_summary.txt"
+
+
+# To Collect precise likelihoods and completion messages
+for file in "$results"/base_run*.log "$results"/k*_run*.log
+do
+    printf '\n===== %s =====\n' "$file"
+
+    awk '
+        /^Completed / ||
+        /^Best match/ ||
+        /^Final -lnL:/ {print}
+    ' "$file"
+
+    tail -n 5 "$file"
+done > "$results/log_summary.txt"
 ```
 
 | Model | Lowest −lnL across three replicates (rounded) |
