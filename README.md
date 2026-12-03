@@ -288,24 +288,7 @@ do
     tail -n 5 "$file"
 done > "$results/log_summary.txt"
 ```
-
-| Model | Lowest −lnL across three replicates (rounded) |
-|---|---:|
-| Base | 181,032 |
-| Gamma, k = 2 | 161,158 |
-| Gamma, k = 3 | 160,844 |
-| Gamma, k = 4 | 160,621 |
-| Gamma, k = 5 | 160,698 |
-| Gamma, k = 6 | 160,817 |
-
-We selected the four-category gamma model because it yielded the lowest −lnL among the models compared. Within this model, runs 1 and 3 gave nearly identical estimates of the turnover rate (λ) and gamma shape parameter (α):
-
-| Replicate | −lnL | λ | α |
-|---|---:|---:|---:|
-| `k4_run1` | 160,620.918 | 0.00332019 | 0.704805 |
-| `k4_run3` | 160,621.744 | 0.00331953 | 0.704845 |
-
-**We selected `k4_run3` for downstream analyses of gene-family expansion and contraction.** Run 1 had a marginally lower −lnL (a difference of 0.826), but its failure warnings listed more than 50 distinct orthogroups, whereas the warnings for run 3 listed only one (`OG0000019`). Because the downstream analyses depend on ancestral copy-number estimates for individual families, we prioritised the replicate with fewer affected orthogroups. 
+We selected the four-category gamma model because it yielded the lowest −lnL among the models compared. Within this model, runs 1 and 2 gave similar estimates of the turnover rate (λ) and gamma shape parameter (α):
 
 ## Step 5: Link CAFE gene-family changes to functional annotations
 In this step, we need to link the expanded/contracted gene families from our selected CAFE5 run (`k4_run3`) to the existing eggNOG-mapper and InterProScan results (this R code is saved as annotate_cafe_families.R).
