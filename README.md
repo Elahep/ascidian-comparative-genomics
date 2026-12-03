@@ -288,7 +288,7 @@ do
     tail -n 5 "$file"
 done > "$results/log_summary.txt"
 ```
-We selected the four-category gamma model because it yielded the lowest −lnL among the models compared. Within this model, runs 1 and 2 gave similar estimates of the turnover rate (λ) and gamma shape parameter (α):
+We selected the four-category gamma model because it yielded the lowest −lnL among the models compared. Within this model, runs 1 and 2 gave quite similar estimates of the turnover rate (λ) and gamma shape parameter (α), but since run 1 had the lowest- lnL, we selected that as our final CAFE result (11,677 OGs appeared in the optimizer warning summary of k4 run 1, but the final p-value calculation and ancestral reconstruction completed).
 
 ## Step 5: Link CAFE gene-family changes to functional annotations
 In this step, we need to link the expanded/contracted gene families from our selected CAFE5 run (`k4_run3`) to the existing eggNOG-mapper and InterProScan results (this R code is saved as annotate_cafe_families.R).
