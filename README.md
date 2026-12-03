@@ -384,4 +384,6 @@ The outputs will be:
 | How many copies does each species have, and did CAFE infer a gain or loss? | `family_species_all_tested.tsv` — one row per family per species, including zero-copy species. |
 | Which families passed the multiple-testing correction? | `family_results_BH.tsv` — contains **all tested families**; `BH_selected = TRUE` indicates a family-wide BH-adjusted *p* < 0.05. |
 | How many proteins matched each annotation source? | `annotation_match_summary.tsv` — reports the number and percentage matched per species among proteins in CAFE-tested families. |
+
+
 The script also writes `protein_annotations_BH.tsv` and `family_species_BH.tsv` for the BH-selected families only. I further explored `family_species_BH.tsv` to find biologically interesting OGs that are relevant to our range-limit question.
